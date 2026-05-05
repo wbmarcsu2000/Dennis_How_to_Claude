@@ -2,7 +2,7 @@
 
 A practical guide for using Claude as an email oversight assistant for a clinical research team.
 
-**Live site:** https://wbmarcsu2000.github.io/dennis-how-to-claude/
+**Live site:** https://wbmarcsu2000.github.io/Dennis_How_to_Claude/
 
 ## What's here
 
