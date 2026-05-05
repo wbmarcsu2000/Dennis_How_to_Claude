@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Using Claude as an Email Oversight Assistant — A Guide</title>
+<style>
+  :root {
+    --bg: #faf9f7;
+    --fg: #1a1a1a;
+    --muted: #555;
+    --accent: #c15f3c;
+    --warn-bg: #fff4e5;
+    --warn-border: #e8a64a;
+    --ok-bg: #ecf6ec;
+    --ok-border: #4a9a4a;
+    --stop-bg: #fbecec;
+    --stop-border: #c14a4a;
+    --info-bg: #eef2f8;
+    --info-border: #5a7fb8;
+    --card: #ffffff;
+    --border: #e3e1dc;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    line-height: 1.6;
+    margin: 0;
+    padding: 0;
+  }
+  .container {
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 40px 24px 80px;
+  }
+  h1 {
+    font-size: 2rem;
+    margin-bottom: 0.25rem;
+    line-height: 1.2;
+  }
+  .subtitle {
+    color: var(--muted);
+    margin-top: 0;
+    margin-bottom: 2rem;
+    font-size: 1.05rem;
+  }
+  h2 {
+    margin-top: 2.5rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 2px solid var(--accent);
+    font-size: 1.4rem;
+  }
+  h3 {
+    margin-top: 1.8rem;
+    font-size: 1.1rem;
+  }
+  .callout {
+    border-left: 4px solid;
+    padding: 14px 18px;
+    margin: 1.5rem 0;
+    border-radius: 4px;
+  }
+  .callout.warn  { background: var(--warn-bg); border-color: var(--warn-border); }
+  .callout.ok    { background: var(--ok-bg);   border-color: var(--ok-border); }
+  .callout.stop  { background: var(--stop-bg); border-color: var(--stop-border); }
+  .callout.info  { background: var(--info-bg); border-color: var(--info-border); }
+  .callout strong { display: block; margin-bottom: 4px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 18px 22px;
+    margin: 1rem 0;
+  }
+  .card pre {
+    white-space: pre-wrap;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.88rem;
+    margin: 0;
+  }
+  .step {
+    display: flex;
+    gap: 16px;
+    margin: 1.2rem 0;
+  }
+  .step-num {
+    flex: 0 0 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+  }
+  .step-body { flex: 1; }
+  .step-body h4 { margin: 4px 0 6px; font-size: 1.05rem; }
+  ul, ol { padding-left: 1.4rem; }
+  li { margin-bottom: 0.4rem; }
+  code {
+    background: #efeae3;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 0.92em;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1rem 0;
+    font-size: 0.95rem;
+  }
+  th, td {
+    padding: 10px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th { background: #f0ede7; }
+  .green  { color: #2c7a2c; font-weight: 600; }
+  .red    { color: #b03030; font-weight: 600; }
+  .yellow { color: #a06010; font-weight: 600; }
+  footer {
+    margin-top: 3rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .diagram {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    margin: 1.2rem 0;
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 0.88rem;
+    white-space: pre;
+    overflow-x: auto;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>Using Claude as an Email Oversight Assistant</h1>
+<p class="subtitle">A setup guide for a physician overseeing a clinical research team — using Claude to triage incoming email, delegate to coordinators, and surface the messages that actually need a doctor's eyes.</p>
+
+<div class="callout stop">
+  <strong>Compliance first — this is non-negotiable</strong>
+  Clinical research email contains Protected Health Information (PHI), subject identifiers, and sponsor-confidential data. To use Claude on this content legally, you need an account covered by a Business Associate Agreement (BAA) with Anthropic. That means <strong>Claude for Enterprise</strong> or the <strong>Anthropic API</strong> with a signed BAA — <em>not</em> a personal Claude.ai or Claude Pro account. Get this through your institution's IT/compliance office before you do anything below. If you skip this step, every email you paste is a HIPAA breach.
+</div>
+
+<h2>What you're actually building</h2>
+<p>The workflow you want has three moving parts:</p>
+
+<div class="diagram">  Incoming email
+        │
+        ▼
+  ┌──────────────────────┐
+  │  Claude reviews it   │  ← given: coordinator roster,
+  │  with your context   │     study list, your triage rules
+  └──────────────────────┘
+        │
+        ├──► Coordinator email drafts  (info they need but weren't copied on)
+        │
+        ├──► "PI must see" digest      (decisions, safety, regulatory, sponsor escalations)
+        │
+        └──► "FYI / no action"         (filed, not surfaced)</div>
+
+<p>Claude is doing the work a good chief-of-staff would do: reading everything, knowing who needs what, drafting the handoffs, and only interrupting you for things that actually need a physician.</p>
+
+<h2>Step 1 — Get the right account</h2>
+
+<table>
+  <thead>
+    <tr><th>Plan</th><th>BAA?</th><th>OK for this workflow?</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Claude Free / Pro / Team</td><td class="red">No</td><td class="red">No — do not paste any patient or sponsor email</td></tr>
+    <tr><td>Claude for Enterprise</td><td class="green">Yes (signed)</td><td class="green">Yes — recommended for most PIs</td></tr>
+    <tr><td>Anthropic API + custom tool</td><td class="green">Yes (signed)</td><td class="green">Yes — needed if you want true automation</td></tr>
+  </tbody>
+</table>
+
+<p>Email your IT / Privacy office:</p>
+<div class="card">
+  <em>"I'm a PI overseeing a clinical research team and want to use Claude to help triage my inbox, delegate items to my coordinators, and flag what needs my direct attention. This will involve PHI and sponsor-confidential content. Can you provision a Claude for Enterprise seat for me with the Anthropic BAA in place? If we already have an institutional agreement, please add me."</em>
+</div>
+
+<h2>Step 2 — Choose your level of automation</h2>
+<p>There are three realistic setups, in order of complexity:</p>
+
+<h3>Option A — Manual paste workflow (start here)</h3>
+<p>You forward or paste a batch of emails into a Claude Project once or twice a day. Claude returns a triage report and drafts. You review, edit, and send. <strong>This is what nearly every clinician should start with.</strong></p>
+<ul>
+  <li><strong>Pros:</strong> No engineering, no IT integration, you stay fully in the loop, easiest compliance story.</li>
+  <li><strong>Cons:</strong> Manual; takes 10–15 min per batch.</li>
+</ul>
+
+<h3>Option B — Gmail / Outlook connector inside Claude</h3>
+<p>Claude for Enterprise supports connectors that let Claude read your inbox during a conversation when you ask it to. You're still in the driver's seat — you ask, it pulls — but you skip the copy-paste step.</p>
+<ul>
+  <li><strong>Pros:</strong> Faster, no pasting.</li>
+  <li><strong>Cons:</strong> Your IT team has to enable the connector at the org level. Confirm the BAA covers connector data flows.</li>
+</ul>
+
+<h3>Option C — Fully automated agent (API-based)</h3>
+<p>An IT or research-informatics person writes a small program using the Anthropic API that runs on a schedule, reads your inbox, sends drafts to your coordinators (after your approval), and posts a digest to you. This is what "real" oversight automation looks like, but it's a build project — typically a week of an engineer's time plus institutional security review.</p>
+<ul>
+  <li><strong>Pros:</strong> Truly hands-off.</li>
+  <li><strong>Cons:</strong> Requires a developer, IRB/security review, and an "approval gate" so Claude never sends mail in your name without you OK'ing it.</li>
+</ul>
+
+<div class="callout info">
+  <strong>Recommendation</strong>
+  Start with Option A for 2–4 weeks. You'll learn what your real triage rules actually are — they're never quite what you predict on day one. Once those rules are stable and proven, talk to your IT team about Option B or C.
+</div>
+
+<h2>Step 3 — Set up the Project (the core of the workflow)</h2>
+
+<div class="step">
+  <div class="step-num">1</div>
+  <div class="step-body">
+    <h4>Create a Claude Project</h4>
+    <p>In claude.ai, sidebar → <strong>Projects → New Project</strong>. Name it "Inbox Oversight." Everything below goes into this project's <strong>Custom Instructions</strong> and <strong>Project Knowledge</strong> so Claude has it on every conversation.</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="step-num">2</div>
+  <div class="step-body">
+    <h4>Build your coordinator roster (Project Knowledge)</h4>
+    <p>Create a document called <code>coordinators.md</code> and upload it to Project Knowledge. Use this template:</p>
+    <div class="card"><pre># Research Team Roster
+
+## Sarah Chen, MS — Lead Coordinator
+- Email: sarah.chen@hospital.org
+- Studies: PROTOCOL-A (lead), PROTOCOL-B (backup)
+- Owns: enrollment, IRB submissions, sponsor communications
+- Escalate to me: any sponsor decision, any AE/SAE, IRB stop letters
+
+## James Patel, BS — Coordinator
+- Email: james.patel@hospital.org
+- Studies: PROTOCOL-B (lead), PROTOCOL-C (lead)
+- Owns: subject scheduling, source documentation, monitor visit prep
+- Escalate to me: protocol deviations, subject withdrawals, missed visits >1 week
+
+## Maria Lopez, RN — Research Nurse
+- Email: maria.lopez@hospital.org
+- Studies: All
+- Owns: study drug administration, safety labs, subject calls
+- Escalate to me: anything safety-related, period
+</pre></div>
+  </div>
+</div>
+
+<div class="step">
+  <div class="step-num">3</div>
+  <div class="step-body">
+    <h4>Add your study list</h4>
+    <p>Create <code>studies.md</code> with each protocol's short name, sponsor, status (enrolling / follow-up / closed), and any quirks Claude should know ("PROTOCOL-A pauses enrollment over holidays," "PROTOCOL-C sponsor wants 24-hour AE acknowledgement").</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="step-num">4</div>
+  <div class="step-body">
+    <h4>Write your triage rules (Custom Instructions)</h4>
+    <p>This is the most important piece. In the Project's Custom Instructions, paste something like:</p>
+    <div class="card"><pre>You are my email triage assistant. I am a physician and PI for a
+clinical research team. I will paste batches of email, and you will:
+
+1. For each email, classify it as one of:
+   - DELEGATE → a coordinator should handle it. Identify which coordinator
+     using the roster, and draft an email to them in my voice that
+     summarizes what they need to know and what action to take.
+   - PI-ACTION → I personally need to act. Summarize in one sentence
+     and tell me why it can't be delegated.
+   - FYI → no action; just file. One line summary.
+
+2. Always flag for PI-ACTION, regardless of who the email is to:
+   - Any adverse event, SAE, or safety signal
+   - Any IRB correspondence requiring PI signature
+   - Sponsor decisions affecting protocol or budget
+   - Audit or monitoring findings
+   - Anything labeled urgent by the sender
+   - Anything from the department chair, dean, or compliance office
+
+3. Output format:
+   ## PI-ACTION (read these now)
+     - [one-line summary] — why
+   ## DELEGATE (drafts below for your review)
+     - To: [coordinator]  Re: [subject]
+       [draft email body]
+   ## FYI
+     - [one-liner]
+
+4. Never invent details. If an email is ambiguous, put it in PI-ACTION
+   and ask me what to do.
+
+5. Never include patient identifiers in coordinator drafts beyond what
+   is operationally necessary (e.g., "Subject 014" is fine; full names
+   and MRNs only if the coordinator already has access).
+
+6. I will review and send every coordinator email myself. You do not
+   send anything.</pre></div>
+  </div>
+</div>
+
+<h2>Step 4 — Your daily routine</h2>
+
+<div class="step">
+  <div class="step-num">1</div>
+  <div class="step-body">
+    <h4>Morning batch (10 min)</h4>
+    <p>Open your Inbox Oversight project. Paste the morning's unread email — subject lines and bodies, in one message. Claude returns the three-bucket triage.</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="step-num">2</div>
+  <div class="step-body">
+    <h4>Read the PI-ACTION section first</h4>
+    <p>This is the only section that requires <em>your</em> brain right now. Handle those.</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="step-num">3</div>
+  <div class="step-body">
+    <h4>Review and send the DELEGATE drafts</h4>
+    <p>Skim each draft. Edit if needed. Copy into Outlook/Gmail and send. <strong>Always read before sending</strong> — Claude can misjudge tone or miss a nuance. Treat the drafts like a smart resident's first pass.</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="step-num">4</div>
+  <div class="step-body">
+    <h4>Glance at FYI, then move on</h4>
+    <p>Most days, this is the longest section and the one you'll spend ten seconds on.</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="step-num">5</div>
+  <div class="step-body">
+    <h4>Afternoon batch (optional, 5 min)</h4>
+    <p>Same process. Most PIs find a morning + late-afternoon rhythm catches everything time-sensitive.</p>
+  </div>
+</div>
+
+<h2>Step 5 — Refine your rules over the first month</h2>
+<p>The first version of your triage rules will be wrong in small ways. After each batch, ask yourself:</p>
+<ul>
+  <li>Did Claude delegate something I should have seen? → Add a rule.</li>
+  <li>Did Claude flag PI-ACTION on something a coordinator could have handled? → Tighten a rule.</li>
+  <li>Did the coordinator drafts sound like you, or like a chatbot? → Paste 2–3 of your real past emails into Project Knowledge as voice examples.</li>
+</ul>
+<p>Update the Custom Instructions whenever a rule changes. Within a month or two it will be very accurately tuned to how you actually run the team.</p>
+
+<h2>Important boundaries</h2>
+
+<div class="callout warn">
+  <strong>Things to be careful about</strong>
+  <ul>
+    <li><strong>Hallucinations.</strong> Claude can fabricate details that "sound right." Always verify any specific number, date, or name in a draft against the original email.</li>
+    <li><strong>Voice drift.</strong> The drafts may sound slightly more formal or wordy than you. Edit. Your coordinators will notice if you suddenly write differently.</li>
+    <li><strong>Over-delegation.</strong> Claude may delegate something a coordinator technically <em>can</em> handle but shouldn't (politically sensitive sponsor reply, conflict between team members). Your judgment overrides.</li>
+    <li><strong>Audit trail.</strong> Coordinator emails you send still need to come from <em>you</em>. Don't have Claude send anything in your name autonomously without explicit approval — both for liability and for the trust of your team.</li>
+    <li><strong>Tell your team.</strong> Let your coordinators know you're using an AI assistant to help draft the emails you send them. They will appreciate the transparency, and it sets the right tone.</li>
+  </ul>
+</div>
+
+<h2>What this guide is not</h2>
+<p>This is not legal or compliance advice. Your institution's privacy, IT, security, and IRB offices are the authoritative sources for what's permitted in your specific setting. Get their sign-off in writing before you start, and check in with them again if you ever escalate from Option A to Option B or C.</p>
+
+<footer>
+  Practical setup guide for a clinician-PI using Claude as an email oversight assistant. Updated 2026.
+</footer>
+
+</div>
+</body>
+</html>
